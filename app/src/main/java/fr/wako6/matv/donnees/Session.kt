@@ -20,6 +20,17 @@ object Session {
     var categories by mutableStateOf<List<Categorie>?>(null)
     val chaines = mutableStateMapOf<String, List<Chaine>>()
 
+    /** Films et séries déjà lus : catégories par genre, titres par « genre:catégorie », fiches, épisodes. */
+    val categoriesDe = mutableStateMapOf<Genre, List<Categorie>>()
+    val titres = mutableStateMapOf<String, List<Titre>>()
+    val fiches = mutableStateMapOf<String, Fiche>()
+    val episodes = mutableStateMapOf<String, Map<Int, List<Episode>>>()
+
+    /** Où l'on en était dans chaque catalogue : (catégorie, titre). */
+    val positionCatalogue = mutableMapOf<Genre, Pair<String, String?>>()
+
+    fun cleTitres(genre: Genre, categorie: String) = "${genre.name}:$categorie"
+
     /** Où l'on en était dans la TV en direct, pour y revenir au même endroit. */
     var categorieCourante by mutableStateOf<String?>(null)
     var chaineCourante by mutableStateOf<String?>(null)
@@ -57,6 +68,11 @@ object Session {
     private fun oublierListes() {
         categories = null
         chaines.clear()
+        categoriesDe.clear()
+        titres.clear()
+        fiches.clear()
+        episodes.clear()
+        positionCatalogue.clear()
     }
 
     fun fournisseur() = Xtream(acces)

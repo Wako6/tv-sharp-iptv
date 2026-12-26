@@ -122,11 +122,14 @@ fun EcranLecteur(categorie: String, depart: Int) {
     // Quand l'application passe en arrière-plan, la connexion au fournisseur est rendue.
     val vie = LocalLifecycleOwner.current
     DisposableEffect(vie) {
+        var arrete = false
         val observateur = LifecycleEventObserver { _, evenement ->
-            when (evenement) {
-                Lifecycle.Event.ON_STOP -> lecteur.stop()
-                Lifecycle.Event.ON_START -> relance++
-                else -> {}
+            if (evenement == Lifecycle.Event.ON_STOP) {
+                lecteur.stop()
+                arrete = true
+            } else if (evenement == Lifecycle.Event.ON_START && arrete) {
+                arrete = false
+                relance++
             }
         }
         vie.lifecycle.addObserver(observateur)
@@ -221,14 +224,20 @@ fun EcranLecteur(categorie: String, depart: Int) {
     }
 }
 
+/** Le seul endroit où un lecteur est fabriqué : mêmes réglages pour le direct et pour les films. */
 @OptIn(UnstableApi::class)
-private fun creerLecteur(contexte: Context): ExoPlayer {
+internal fun creerLecteur(contexte: Context): ExoPlayer {
     val source = DefaultHttpDataSource.Factory()
         .setUserAgent("Mozilla/5.0")
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(15_000)
-    return ExoPlayer.Builder(contexte)
+    val lecteur = ExoPlayer.Builder(contexte)
         .setMediaSourceFactory(DefaultMediaSourceFactory(contexte).setDataSourceFactory(source))
         .build()
+    // Quand un titre a plusieurs pistes, la française passe d'abord.
+    lecteur.trackSelectionParameters = lecteur.trackSelectionParameters.buildUpon()
+        .setPreferredAudioLanguage("fr")
+        .build()
+    return lecteur
 }

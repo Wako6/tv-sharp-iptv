@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.wako6.matv.Ecran
+import fr.wako6.matv.donnees.Genre
 import fr.wako6.matv.ui.Couleurs
 import fr.wako6.matv.ui.Marges
 import fr.wako6.matv.ui.Texte
@@ -62,10 +63,10 @@ fun Accueil(ouvrir: (Ecran) -> Unit) {
                 ouvrir(Ecran.Direct)
             }
             Entree("Films", "Le catalogue à la demande", Color(0xFFFFB454), Modifier.weight(1f)) {
-                ouvrir(Ecran.Films)
+                ouvrir(Ecran.Catalogue(Genre.FILMS))
             }
             Entree("Séries", "Saisons et épisodes", Color(0xFF6FD08C), Modifier.weight(1f)) {
-                ouvrir(Ecran.Series)
+                ouvrir(Ecran.Catalogue(Genre.SERIES))
             }
         }
 
@@ -111,19 +112,4 @@ fun Heure() {
         }
     }
     Texte(heure, taille = 18.sp, couleur = Couleurs.texteDoux)
-}
-
-/** Écran d'attente d'une partie pas encore écrite. */
-@Composable
-fun Bientot(titre: String) {
-    Column(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Texte(titre, taille = 30.sp, gras = true)
-        Spacer(Modifier.height(8.dp))
-        Texte("Cette partie arrive bientôt. Appuyez sur Retour.", couleur = Couleurs.texteDoux)
-        Spacer(Modifier.width(1.dp))
-    }
 }

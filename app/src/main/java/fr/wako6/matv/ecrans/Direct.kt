@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,7 +93,6 @@ fun EcranDirect(ouvrir: (Ecran) -> Unit) {
 @Composable
 private fun Listes(categories: List<Categorie>, ouvrir: (Ecran) -> Unit) {
     val contexte = LocalContext.current
-    val selection = LocalFocusManager.current
 
     val depart = remember {
         Session.categorieCourante?.takeIf { id -> categories.any { it.id == id } } ?: categories.first().id
@@ -107,17 +107,9 @@ private fun Listes(categories: List<Categorie>, ouvrir: (Ecran) -> Unit) {
     }
     val rangCategorie = remember { categories.indexOfFirst { it.id == depart }.coerceAtLeast(0) }
     val etatCategories = rememberLazyListState(initialFirstVisibleItemIndex = (rangCategorie - 3).coerceAtLeast(0))
-    val etatChaines = rememberLazyListState(initialFirstVisibleItemIndex = (rangChaine - 3).coerceAtLeast(0))
     val versCategorie = remember { FocusRequester() }
     val versChaine = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        val cible = if (rangChaine >= 0) versChaine else versCategorie
-        repeat(20) {
-            withFrameNanos { }
-            if (runCatching { cible.requestFocus() }.isSuccess) return@LaunchedEffect
-            delay(30)
-        }
-    }
+    LaunchedEffect(Unit) { prendreSelection(if (rangChaine >= 0) versChaine else versCategorie) }
 
     LaunchedEffect(visee, essai) {
         if (Session.chaines[visee] == null) {
@@ -136,41 +128,7 @@ private fun Listes(categories: List<Categorie>, ouvrir: (Ecran) -> Unit) {
             .fillMaxSize()
             .padding(start = Marges.cote, end = Marges.cote, top = Marges.haut),
     ) {
-        Column(Modifier.width(250.dp).fillMaxHeight()) {
-            Texte("TV en direct", taille = 26.sp, gras = true)
-            Spacer(Modifier.height(14.dp))
-            LazyColumn(
-                state = etatCategories,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 40.dp),
-            ) {
-                items(categories, key = { it.id }) { categorie ->
-                    Tuile(
-                        onClick = { selection.moveFocus(FocusDirection.Right) },
-                        onSelection = { visee = categorie.id },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (categorie.id == depart) Modifier.focusRequester(versCategorie) else Modifier),
-                        arrondi = 10.dp,
-                        grossir = 1.03f,
-                        couleur = if (categorie.id == visee) Couleurs.surfaceHaute else Couleurs.fond,
-                    ) { choisi ->
-                        Texte(
-                            categorie.nom,
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            taille = 16.sp,
-                            gras = categorie.id == visee,
-                            couleur = when {
-                                choisi -> Couleurs.surFocus
-                                categorie.id == visee -> Couleurs.texte
-                                else -> Couleurs.texteDoux
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
+        ColonneCategories("TV en direct", categories, visee, depart, versCategorie, etatCategories) { visee = it }
         Spacer(Modifier.width(22.dp))
 
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -180,19 +138,23 @@ private fun Listes(categories: List<Categorie>, ouvrir: (Ecran) -> Unit) {
                     Message(erreur ?: "", bouton = "Réessayer") { essai++ }
                 chaines == null -> Message("Chargement…")
                 chaines.isEmpty() -> Message("Ce bouquet est vide")
-                else -> LazyColumn(
-                    state = etatChaines,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 44.dp, bottom = 40.dp),
-                ) {
-                    itemsIndexed(chaines, key = { _, c -> c.id }) { rang, chaine ->
-                        LigneChaine(
-                            rang + 1,
-                            chaine,
-                            if (visee == depart && rang == rangChaine) Modifier.focusRequester(versChaine) else Modifier,
-                        ) {
-                            Session.retenirPosition(contexte, visee, chaine.id)
-                            ouvrir(Ecran.Lecteur(visee, rang))
+                else -> key(visee) {
+                    // Chaque bouquet repart du haut, sauf celui que l'on avait quitté.
+                    val premiere = if (visee == depart) (rangChaine - 3).coerceAtLeast(0) else 0
+                    LazyColumn(
+                        state = rememberLazyListState(initialFirstVisibleItemIndex = premiere),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 44.dp, bottom = 40.dp),
+                    ) {
+                        itemsIndexed(chaines, key = { _, c -> c.id }) { rang, chaine ->
+                            LigneChaine(
+                                rang + 1,
+                                chaine,
+                                if (visee == depart && rang == rangChaine) Modifier.focusRequester(versChaine) else Modifier,
+                            ) {
+                                Session.retenirPosition(contexte, visee, chaine.id)
+                                ouvrir(Ecran.Lecteur(visee, rang))
+                            }
                         }
                     }
                 }
