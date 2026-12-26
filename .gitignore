@@ -1,0 +1,35 @@
+# Identifiants du fournisseur IPTV : jamais dans Git
+source.txt
+source.txt.*
+*.m3u
+*.m3u8
+identifiants*
+.env
+.env.*
+
+# Sauvegardes et relevés lourds
+sauvegardes/
+*.tar
+*.tar.gz
+guide.xml
+
+# Divers
+.DS_Store
+__pycache__/
+node_modules/
+build/
+dist/
+
+# Android
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+.idea/
+captures/
+
+# Flux de test fabriqués par ffmpeg
+outils/medias/

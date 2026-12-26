@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bannière de l'accueil Google TV (320 x 180). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#0B0D12" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#4F8CFF" android:pathData="M60,48h200a14,14 0,0 1,14 14v64a14,14 0,0 1,-14 14h-200a14,14 0,0 1,-14 -14v-64a14,14 0,0 1,14 -14z" />
+    <path android:fillColor="#0B0D12" android:pathData="M58,60h204a2,2 0,0 1,2 2v64a2,2 0,0 1,-2 2h-204a2,2 0,0 1,-2 -2v-64a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M142,72l44,22l-44,22z" />
+</vector>
