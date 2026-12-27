@@ -7,17 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,9 +27,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import fr.wako6.matv.donnees.sansEtiquettes
+import fr.wako6.matv.donnees.etiquettesDe
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,19 +47,22 @@ import fr.wako6.matv.donnees.Categorie
 import fr.wako6.matv.donnees.Genre
 import fr.wako6.matv.donnees.Session
 import fr.wako6.matv.donnees.Titre
+import fr.wako6.matv.ui.Carte
 import fr.wako6.matv.ui.Couleurs
+import fr.wako6.matv.ui.GrandTitre
+import fr.wako6.matv.ui.Puce
 import fr.wako6.matv.ui.Marges
 import fr.wako6.matv.ui.Message
 import fr.wako6.matv.ui.Texte
-import fr.wako6.matv.ui.Tuile
 import fr.wako6.matv.ui.messageDe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private const val COLONNES = 5
+private const val COLONNES = 6
 
-/** Films ou séries : les catégories à gauche, les affiches de la catégorie à droite. */
+/** Films ou séries : les catégories en pastilles, les affiches de la catégorie dessous. */
 @Composable
 fun EcranCatalogue(genre: Genre, ouvrir: (Ecran) -> Unit) {
     if (!Session.acces.complet) {
@@ -70,6 +81,8 @@ fun EcranCatalogue(genre: Genre, ouvrir: (Ecran) -> Unit) {
             erreur = null
             try {
                 Session.categoriesDe[genre] = withContext(Dispatchers.IO) { Session.fournisseur().categories(genre) }
+            } catch (e: CancellationException) {
+                throw e      // l'écran ou la catégorie a changé : ce n'est pas une panne
             } catch (e: Exception) {
                 erreur = messageDe(e)
             }
@@ -91,7 +104,8 @@ private fun Grille(genre: Genre, categories: List<Categorie>, ouvrir: (Ecran) ->
     val retenue = remember { Session.positionCatalogue[genre] }
     val depart = remember { retenue?.first?.takeIf { id -> categories.any { it.id == id } } ?: categories.first().id }
     var visee by remember { mutableStateOf(depart) }
-    var erreur by remember { mutableStateOf<String?>(null) }
+    // (catégorie, message) : une panne ne vaut que pour la catégorie qui l'a subie
+    var erreur by remember { mutableStateOf<Pair<String, String>?>(null) }
     var essai by remember { mutableIntStateOf(0) }
 
     // De retour d'une fiche : on se replace sur l'affiche que l'on avait ouverte.
@@ -99,9 +113,10 @@ private fun Grille(genre: Genre, categories: List<Categorie>, ouvrir: (Ecran) ->
         Session.titres[Session.cleTitres(genre, depart)]?.indexOfFirst { it.id == retenue?.second } ?: -1
     }
     val rangCategorie = remember { categories.indexOfFirst { it.id == depart }.coerceAtLeast(0) }
-    val etatCategories = rememberLazyListState(initialFirstVisibleItemIndex = (rangCategorie - 3).coerceAtLeast(0))
+    val etatCategories = rememberLazyListState(initialFirstVisibleItemIndex = (rangCategorie - 1).coerceAtLeast(0))
     val versCategorie = remember { FocusRequester() }
     val versTitre = remember { FocusRequester() }
+    val selection = LocalFocusManager.current
     LaunchedEffect(Unit) { prendreSelection(if (rangTitre >= 0) versTitre else versCategorie) }
 
     LaunchedEffect(visee, essai) {
@@ -113,24 +128,46 @@ private fun Grille(genre: Genre, categories: List<Categorie>, ouvrir: (Ecran) ->
                 Session.titres[cle] = withContext(Dispatchers.IO) {
                     if (genre == Genre.FILMS) Session.fournisseur().films(visee) else Session.fournisseur().series(visee)
                 }
+            } catch (e: CancellationException) {
+                throw e      // on a changé de catégorie pendant la lecture : ce n'est pas une panne
             } catch (e: Exception) {
-                erreur = messageDe(e)
+                erreur = visee to messageDe(e)
             }
         }
     }
 
-    Row(
-        Modifier
-            .fillMaxSize()
-            .padding(start = Marges.cote, end = Marges.cote, top = Marges.haut),
-    ) {
-        ColonneCategories(genre.libelle, categories, visee, depart, versCategorie, etatCategories) { visee = it }
-        Spacer(Modifier.width(22.dp))
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = Marges.contenu, end = 28.dp, top = 12.dp)) {
+            GrandTitre(genre.libelle, taille = 34.sp)
+            Spacer(Modifier.weight(1f))
+            Heure()
+        }
+        Spacer(Modifier.height(8.dp))
 
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        // Les catégories : survoler une pastille montre ses titres ; OK ou Bas y descend. En remontant
+        // de la grille, on retombe sur la pastille de la catégorie affichée, jamais sur sa voisine.
+        LazyRow(
+            state = etatCategories,
+            modifier = Modifier.focusRestorer(versCategorie),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = Marges.contenu, end = 28.dp, top = 2.dp, bottom = 2.dp),
+        ) {
+            items(categories, key = { it.id }) { categorie ->
+                Puce(
+                    categorie.nom,
+                    active = categorie.id == visee,
+                    modifier = if (categorie.id == depart) Modifier.focusRequester(versCategorie) else Modifier,
+                    onSelection = { visee = categorie.id },
+                    onClick = { selection.moveFocus(FocusDirection.Down) },
+                )
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             val titres = Session.titres[Session.cleTitres(genre, visee)]
+            val panne = erreur?.takeIf { it.first == visee }?.second
             when {
-                titres == null && erreur != null -> Message(erreur ?: "", bouton = "Réessayer") { essai++ }
+                titres == null && panne != null -> Message(panne, bouton = "Réessayer") { essai++ }
                 titres == null -> Message("Chargement…")
                 titres.isEmpty() -> Message("Cette catégorie est vide")
                 else -> key(visee) {
@@ -140,9 +177,9 @@ private fun Grille(genre: Genre, categories: List<Categorie>, ouvrir: (Ecran) ->
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(COLONNES),
                         state = etat,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 44.dp, bottom = 40.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(start = Marges.contenu, end = 28.dp, top = 14.dp, bottom = 40.dp),
                     ) {
                         itemsIndexed(titres, key = { _, t -> t.id }) { rang, titre ->
                             Affiche(
@@ -160,31 +197,51 @@ private fun Grille(genre: Genre, categories: List<Categorie>, ouvrir: (Ecran) ->
     }
 }
 
-/** L'affiche d'un titre, son nom dessous. Sans image, le nom tient lieu d'affiche. */
+/** L'affiche d'un titre ; dessous, son nom, puis son année et sa note. Sans image, le nom tient lieu d'affiche. */
 @Composable
 fun Affiche(titre: Titre, modifier: Modifier, onClick: () -> Unit) {
-    Tuile(onClick = onClick, modifier = modifier, arrondi = 10.dp, grossir = 1.07f) { choisi ->
-        Column {
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Couleurs.surfaceHaute),
-                contentAlignment = Alignment.Center,
-            ) {
-                Texte(titre.titre, Modifier.padding(8.dp), taille = 13.sp, couleur = Couleurs.texteDoux, lignes = 4, centre = true)
-                if (titre.affiche.isNotEmpty()) {
-                    AsyncImage(
-                        model = titre.affiche,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-            }
+    val nom = sansEtiquettes(titre.titre)
+    val etiquette = etiquettesDe(titre.titre)
+    val infos = listOf(
+        if (titre.annee > 0) titre.annee.toString() else "",
+        if (titre.note > 0) "★ " + "%.1f".format(titre.note).replace('.', ',') else "",
+    ).filter { it.isNotEmpty() }.joinToString("  ·  ")
+    Carte(
+        onClick = onClick,
+        rapport = 2f / 3f,
+        modifier = modifier,
+        legende = { choisi ->
             Texte(
-                titre.titre,
-                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                nom,
+                Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
                 taille = 12.sp,
                 gras = choisi,
-                couleur = if (choisi) Couleurs.surFocus else Couleurs.texteDoux,
+                couleur = if (choisi) Couleurs.focus else Couleurs.texte,
+            )
+            Texte(infos.ifEmpty { " " }, Modifier.padding(horizontal = 2.dp), taille = 11.sp, couleur = Couleurs.texteDoux)
+        },
+    ) {
+        Texte(nom, Modifier.padding(8.dp), taille = 13.sp, couleur = Couleurs.texteDoux, lignes = 4, centre = true)
+        if (titre.affiche.isNotEmpty()) {
+            AsyncImage(
+                model = titre.affiche,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        // [VOSTFR], [4K]… : une pastille sur l'affiche, pour laisser sa place au titre
+        if (etiquette.isNotEmpty()) {
+            Texte(
+                etiquette,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xD9070B14))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                taille = 10.sp,
+                gras = true,
             )
         }
     }

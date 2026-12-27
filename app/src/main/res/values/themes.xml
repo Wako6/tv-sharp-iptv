@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fond">#FF0B0D12</color>
-    <color name="accent">#FF4F8CFF</color>
+    <color name="fond">#FF070B14</color>
+    <color name="accent">#FFF5C97A</color>
     <style name="Theme.MaTV" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/fond</item>
         <item name="android:colorAccent">@color/accent</item>
